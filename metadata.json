@@ -1,0 +1,6 @@
+{
+  "name": "BeaconMesh SOS",
+  "description": "Real-time SOS emergency messaging, GPS location sharing, atomic responder dispatch, and offline BLE/mesh alert relay system.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

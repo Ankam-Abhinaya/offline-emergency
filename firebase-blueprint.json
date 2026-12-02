@@ -1,0 +1,456 @@
+{
+  "entities": {
+    "UserDeviceProfile": {
+      "title": "UserDeviceProfile",
+      "description": "Private responder and sender profile including alert radius, notification preferences, and last known coordinates.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "deviceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "alertRadiusKm": {
+          "type": "number"
+        },
+        "notificationsEnabled": {
+          "type": "boolean"
+        },
+        "lastKnownLat": {
+          "type": "number"
+        },
+        "lastKnownLng": {
+          "type": "number"
+        },
+        "locationAccuracyM": {
+          "type": "number"
+        },
+        "fcmToken": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "geohash": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "lastActiveAtMs": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "deviceId",
+        "alertRadiusKm",
+        "notificationsEnabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DeviceRegistry": {
+      "title": "DeviceRegistry",
+      "description": "Consenting responder device registration record with geohash location cell, radius preference, and connectivity state (no PII/email).",
+      "type": "object",
+      "properties": {
+        "deviceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "geohash": { "type": "string", "maxLength": 16 },
+        "nearbyRadiusKm": { "type": "number" },
+        "consentNotifications": { "type": "boolean" },
+        "bluetoothEnabled": { "type": "boolean" },
+        "lastActiveAtMs": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["deviceId", "ownerUid", "displayName", "nearbyRadiusKm", "consentNotifications", "lastActiveAtMs", "updatedAt"]
+    },
+    "SosAlert": {
+      "title": "SosAlert",
+      "description": "Emergency SOS alert record with immutable sender GPS coordinates, geohash, atomic responder lock, and mesh relay metadata.",
+      "type": "object",
+      "properties": {
+        "sosId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "deviceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "latitude": {
+          "type": "number"
+        },
+        "longitude": {
+          "type": "number"
+        },
+        "accuracyMeters": {
+          "type": "number"
+        },
+        "geohash": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "nearbyRadiusKm": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING", "ACCEPTED", "COMPLETED", "CANCELLED"]
+        },
+        "broadcastToResponders": {
+          "type": "boolean"
+        },
+        "sourceChannel": {
+          "type": "string",
+          "enum": ["ONLINE_FIRESTORE", "OFFLINE_BLE_MESH", "OFFLINE_BRIDGE_MESH"]
+        },
+        "hopCount": {
+          "type": "integer"
+        },
+        "maxHops": {
+          "type": "integer"
+        },
+        "hopCountRemaining": {
+          "type": "integer"
+        },
+        "createdAtClientMs": {
+          "type": "integer"
+        },
+        "expiresAtMs": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "responderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "responderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "acceptedAtClientMs": {
+          "type": "integer"
+        },
+        "acceptedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "completedAtClientMs": {
+          "type": "integer"
+        },
+        "completedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "lockVersion": {
+          "type": "integer"
+        },
+        "conflictResolutionNote": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "syncedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "voiceAudioId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "voiceMimeType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "voiceDurationSec": {
+          "type": "number"
+        },
+        "voiceSizeBytes": {
+          "type": "integer"
+        },
+        "voiceStoragePath": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "voiceDownloadUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "voiceUploadProvider": {
+          "type": "string",
+          "enum": ["FIREBASE_STORAGE", "BACKEND_RELAY", "LOCAL_ONLY"]
+        },
+        "emergencyType": {
+          "type": "string",
+          "enum": ["Medical Emergency", "Accident", "Fire", "Personal Safety", "Other"]
+        },
+        "peopleCount": {
+          "type": "integer"
+        },
+        "cancelledAtClientMs": {
+          "type": "integer"
+        },
+        "cancelledAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "escalationTiersKm": {
+          "type": "array"
+        },
+        "responseTimeoutSec": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "sosId",
+        "senderId",
+        "senderName",
+        "deviceId",
+        "message",
+        "latitude",
+        "longitude",
+        "accuracyMeters",
+        "status",
+        "broadcastToResponders",
+        "sourceChannel",
+        "hopCount",
+        "maxHops",
+        "createdAtClientMs",
+        "expiresAtMs",
+        "lockVersion",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SosRelayHop": {
+      "title": "SosRelayHop",
+      "description": "Immutable audit entry recording a mesh relay or offline-to-online sync hop for an SOS alert.",
+      "type": "object",
+      "properties": {
+        "hopId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sosId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "relayedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "relayedByDeviceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "transport": {
+          "type": "string",
+          "enum": ["BLE_GATT", "WIFI_DIRECT", "NEARBY_CONNECTIONS", "BROADCAST_MESH", "FIRESTORE_SYNC"]
+        },
+        "hopNumber": {
+          "type": "integer"
+        },
+        "broadcastToResponders": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "hopId",
+        "sosId",
+        "relayedByUid",
+        "relayedByDeviceId",
+        "transport",
+        "hopNumber",
+        "broadcastToResponders",
+        "createdAt"
+      ]
+    },
+    "SosResponderOutcome": {
+      "title": "SosResponderOutcome",
+      "description": "Immutable record of responder rejection or response timeout used to drive progressive radius escalation without re-notifying the same responder.",
+      "type": "object",
+      "properties": {
+        "responseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sosId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "responderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "deviceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "outcome": { "type": "string", "enum": ["REJECTED", "TIMED_OUT"] },
+        "tierRadiusKm": { "type": "number" },
+        "createdAtClientMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["responseId", "sosId", "responderId", "deviceId", "outcome", "createdAtClientMs", "createdAt"]
+    },
+    "SosRecipient": {
+      "title": "SosRecipient",
+      "description": "Per-recipient delivery attempt and outcome tracking record for online FCM and offline mesh alerts.",
+      "type": "object",
+      "properties": {
+        "recipientDocId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sosId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientDeviceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "channel": { "type": "string", "enum": ["FCM", "WEBSOCKET", "NEARBY_CONNECTIONS", "BLE_GATT", "WIFI_DIRECT", "FIRESTORE"] },
+        "deliveryStatus": { "type": "string", "enum": ["PENDING", "SENT", "CONFIRMED_RECEIVED", "ACCEPTED", "REJECTED", "TIMED_OUT", "FAILED"] },
+        "approximateDistanceKm": { "type": "number" },
+        "failureReason": { "type": "string", "maxLength": 300 },
+        "createdAtMs": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recipientDocId", "sosId", "senderUid", "recipientUid", "recipientDeviceId", "channel", "deliveryStatus", "createdAtMs", "updatedAt"]
+    },
+    "MessageReceipt": {
+      "title": "MessageReceipt",
+      "description": "End-to-end delivery receipt confirming when a text or voice SOS payload has genuinely arrived at a peer device.",
+      "type": "object",
+      "properties": {
+        "receiptId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sosId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "packetId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderDeviceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "receiverUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "receiverDeviceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "transport": { "type": "string", "enum": ["BLE_GATT", "WIFI_DIRECT", "NEARBY_CONNECTIONS", "BROADCAST_MESH", "FIRESTORE_SYNC", "FCM", "WEBSOCKET"] },
+        "includesVoice": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["AWAITING_ACK", "CONFIRMED_RECEIVED", "FAILED"] },
+        "failureReason": { "type": "string", "maxLength": 300 },
+        "createdAtMs": { "type": "integer" },
+        "confirmedAtMs": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["receiptId", "sosId", "packetId", "senderDeviceId", "senderUid", "receiverUid", "receiverDeviceId", "transport", "includesVoice", "status", "createdAtMs", "updatedAt"]
+    },
+    "DeviceConnection": {
+      "title": "DeviceConnection",
+      "description": "Nearby Connections / BLE / Wi-Fi Direct connection link telemetry owned by the reporting user.",
+      "type": "object",
+      "properties": {
+        "connectionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "localDeviceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "remoteDeviceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "remoteName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "transport": { "type": "string", "enum": ["NEARBY_CONNECTIONS", "BLE_GATT", "WIFI_DIRECT", "WEBSOCKET_ONLINE"] },
+        "state": { "type": "string", "enum": ["DISCOVERED", "CONNECTING", "CONNECTED", "DISCONNECTED"] },
+        "lastSeenMs": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["connectionId", "ownerUid", "localDeviceId", "remoteDeviceId", "remoteName", "transport", "state", "lastSeenMs", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserDeviceProfile" },
+      "description": "Private user/device profile isolated to the owning user."
+    },
+    "/devices/{deviceId}": {
+      "schema": { "$ref": "#/entities/DeviceRegistry" },
+      "description": "Consenting responder device locations (geohash) and notification preferences without email/FCM token PII."
+    },
+    "/sos_alerts/{sosId}": {
+      "schema": { "$ref": "#/entities/SosAlert" },
+      "description": "Real-time SOS alert documents shared with verified responders."
+    },
+    "/sosCases/{sosId}": {
+      "schema": { "$ref": "#/entities/SosAlert" },
+      "description": "Synchronized SOS case collection alongside sos_alerts for case status & responder locking."
+    },
+    "/sos_alerts/{sosId}/relay_hops/{hopId}": {
+      "schema": { "$ref": "#/entities/SosRelayHop" },
+      "description": "Mesh relay and offline sync audit trail under each SOS alert."
+    },
+    "/sos_alerts/{sosId}/responses/{responseId}": {
+      "schema": { "$ref": "#/entities/SosResponderOutcome" },
+      "description": "Responder rejection and timeout log used for progressive escalation."
+    },
+    "/sosRecipients/{recipientDocId}": {
+      "schema": { "$ref": "#/entities/SosRecipient" },
+      "description": "Recipient-level delivery attempts, failures, and notification outcomes."
+    },
+    "/messageReceipts/{receiptId}": {
+      "schema": { "$ref": "#/entities/MessageReceipt" },
+      "description": "Confirmed receiver acknowledgment receipts for text and voice SOS payloads."
+    },
+    "/deviceConnections/{connectionId}": {
+      "schema": { "$ref": "#/entities/DeviceConnection" },
+      "description": "Nearby peer discovery and connection state records."
+    }
+  }
+}

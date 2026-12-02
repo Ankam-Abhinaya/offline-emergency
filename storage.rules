@@ -1,0 +1,16 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /sos_audio/{sosId}/{fileName} {
+      allow read: if request.auth != null && request.auth.token.email_verified == true;
+      allow create: if request.auth != null
+        && request.auth.token.email_verified == true
+        && sosId.matches('^[a-zA-Z0-9_\\-]+$')
+        && fileName.matches('^[a-zA-Z0-9_.\\-]+$')
+        && request.resource.size > 0
+        && request.resource.size <= 15 * 1024 * 1024
+        && request.resource.contentType.matches('audio/.*');
+      allow update, delete: if false;
+    }
+  }
+}

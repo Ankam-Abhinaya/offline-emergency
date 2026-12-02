@@ -1,0 +1,653 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny all reads and writes by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Connection probe document (no PII)
+    match /test/connection {
+      allow get: if true;
+      allow list, create, update, delete: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'ankamabhinaya07@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'email', 'deviceId',
+          'alertRadiusKm', 'notificationsEnabled', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'deviceId',
+          'alertRadiusKm', 'notificationsEnabled',
+          'lastKnownLat', 'lastKnownLng', 'locationAccuracyM',
+          'geohash', 'lastActiveAtMs',
+          'fcmToken', 'createdAt', 'updatedAt'
+        ])
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && isValidId(data.deviceId)
+        && data.alertRadiusKm is number && data.alertRadiusKm >= 1 && data.alertRadiusKm <= 500
+        && data.notificationsEnabled is bool
+        && (!('lastKnownLat' in data) || (data.lastKnownLat is number && data.lastKnownLat >= -90 && data.lastKnownLat <= 90))
+        && (!('lastKnownLng' in data) || (data.lastKnownLng is number && data.lastKnownLng >= -180 && data.lastKnownLng <= 180))
+        && (!('locationAccuracyM' in data) || (data.locationAccuracyM is number && data.locationAccuracyM >= 0 && data.locationAccuracyM <= 100000))
+        && (!('geohash' in data) || (data.geohash is string && data.geohash.size() <= 16))
+        && (!('lastActiveAtMs' in data) || (data.lastActiveAtMs is int && data.lastActiveAtMs > 0))
+        && (!('fcmToken' in data) || (data.fcmToken is string && data.fcmToken.size() <= 512))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDeviceRegistry(data, deviceId) {
+      return data.keys().hasAll([
+          'deviceId', 'ownerUid', 'displayName', 'nearbyRadiusKm',
+          'consentNotifications', 'lastActiveAtMs', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'deviceId', 'ownerUid', 'displayName', 'geohash',
+          'nearbyRadiusKm', 'consentNotifications', 'bluetoothEnabled',
+          'lastActiveAtMs', 'updatedAt'
+        ])
+        && data.deviceId == deviceId
+        && isValidId(data.deviceId)
+        && data.ownerUid == request.auth.uid
+        && isValidId(data.ownerUid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && (!('geohash' in data) || (data.geohash is string && data.geohash.size() <= 16))
+        && data.nearbyRadiusKm is number && data.nearbyRadiusKm >= 0.5 && data.nearbyRadiusKm <= 500
+        && data.consentNotifications is bool
+        && (!('bluetoothEnabled' in data) || data.bluetoothEnabled is bool)
+        && data.lastActiveAtMs is int && data.lastActiveAtMs > 0
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSosStatusFields(data) {
+      return (
+        data.status == 'PENDING'
+        && !('responderId' in data)
+        && !('responderName' in data)
+        && !('acceptedAtClientMs' in data)
+        && !('acceptedAt' in data)
+        && !('completedAtClientMs' in data)
+        && !('completedAt' in data)
+        && !('cancelledAtClientMs' in data)
+        && !('cancelledAt' in data)
+        && !('conflictResolutionNote' in data)
+      ) || (
+        data.status == 'ACCEPTED'
+        && ('responderId' in data) && isValidId(data.responderId)
+        && ('responderName' in data) && data.responderName is string && data.responderName.size() >= 1 && data.responderName.size() <= 100
+        && ('acceptedAtClientMs' in data) && data.acceptedAtClientMs is int && data.acceptedAtClientMs > 0
+        && ('acceptedAt' in data) && data.acceptedAt is timestamp
+        && !('completedAtClientMs' in data)
+        && !('completedAt' in data)
+        && !('cancelledAtClientMs' in data)
+        && !('cancelledAt' in data)
+        && (!('conflictResolutionNote' in data) || (data.conflictResolutionNote is string && data.conflictResolutionNote.size() <= 300))
+      ) || (
+        data.status == 'COMPLETED'
+        && ('responderId' in data) && isValidId(data.responderId)
+        && ('responderName' in data) && data.responderName is string && data.responderName.size() >= 1 && data.responderName.size() <= 100
+        && ('acceptedAtClientMs' in data) && data.acceptedAtClientMs is int && data.acceptedAtClientMs > 0
+        && ('acceptedAt' in data) && data.acceptedAt is timestamp
+        && ('completedAtClientMs' in data) && data.completedAtClientMs is int && data.completedAtClientMs > 0
+        && ('completedAt' in data) && data.completedAt is timestamp
+        && !('cancelledAtClientMs' in data)
+        && !('cancelledAt' in data)
+        && (!('conflictResolutionNote' in data) || (data.conflictResolutionNote is string && data.conflictResolutionNote.size() <= 300))
+      ) || (
+        data.status == 'CANCELLED'
+        && !('responderId' in data)
+        && !('responderName' in data)
+        && !('acceptedAtClientMs' in data)
+        && !('acceptedAt' in data)
+        && !('completedAtClientMs' in data)
+        && !('completedAt' in data)
+        && ('cancelledAtClientMs' in data) && data.cancelledAtClientMs is int && data.cancelledAtClientMs > 0
+        && ('cancelledAt' in data) && data.cancelledAt is timestamp
+      );
+    }
+
+    function isValidVoiceFields(data) {
+      return (!('voiceAudioId' in data) || isValidId(data.voiceAudioId))
+        && (!('voiceMimeType' in data) || (data.voiceMimeType is string && data.voiceMimeType.size() >= 1 && data.voiceMimeType.size() <= 64))
+        && (!('voiceDurationSec' in data) || (data.voiceDurationSec is number && data.voiceDurationSec >= 0 && data.voiceDurationSec <= 600))
+        && (!('voiceSizeBytes' in data) || (data.voiceSizeBytes is int && data.voiceSizeBytes >= 1 && data.voiceSizeBytes <= 15728640))
+        && (!('voiceStoragePath' in data) || (data.voiceStoragePath is string && data.voiceStoragePath.size() >= 1 && data.voiceStoragePath.size() <= 300))
+        && (!('voiceDownloadUrl' in data) || (data.voiceDownloadUrl is string && data.voiceDownloadUrl.size() >= 1 && data.voiceDownloadUrl.size() <= 1000))
+        && (!('voiceUploadProvider' in data) || (data.voiceUploadProvider in ['FIREBASE_STORAGE', 'BACKEND_RELAY', 'LOCAL_ONLY']));
+    }
+
+    function isValidEscalationFields(data) {
+      return (!('escalationTiersKm' in data) || (
+          data.escalationTiersKm is list
+          && data.escalationTiersKm.size() >= 1
+          && data.escalationTiersKm.size() <= 5
+          && data.escalationTiersKm[0] is number
+          && data.escalationTiersKm[0] >= 0.5
+          && data.escalationTiersKm[0] <= 500
+        ))
+        && (!('responseTimeoutSec' in data) || (
+          data.responseTimeoutSec is int
+          && data.responseTimeoutSec >= 10
+          && data.responseTimeoutSec <= 300
+        ));
+    }
+
+    function isValidSosAlert(data, sosId) {
+      return data.keys().hasAll([
+          'sosId', 'senderId', 'senderName', 'deviceId', 'message',
+          'latitude', 'longitude', 'accuracyMeters', 'status',
+          'broadcastToResponders', 'sourceChannel', 'hopCount', 'maxHops',
+          'createdAtClientMs', 'expiresAtMs', 'lockVersion', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'sosId', 'senderId', 'senderName', 'deviceId', 'message',
+          'latitude', 'longitude', 'accuracyMeters', 'geohash', 'nearbyRadiusKm', 'status',
+          'broadcastToResponders', 'sourceChannel', 'hopCount', 'maxHops', 'hopCountRemaining',
+          'createdAtClientMs', 'expiresAtMs', 'lockVersion', 'createdAt', 'updatedAt',
+          'responderId', 'responderName', 'acceptedAtClientMs', 'acceptedAt',
+          'completedAtClientMs', 'completedAt', 'cancelledAtClientMs', 'cancelledAt',
+          'conflictResolutionNote', 'syncedByUid',
+          'voiceAudioId', 'voiceMimeType', 'voiceDurationSec', 'voiceSizeBytes',
+          'voiceStoragePath', 'voiceDownloadUrl', 'voiceUploadProvider',
+          'emergencyType', 'peopleCount', 'escalationTiersKm', 'responseTimeoutSec'
+        ])
+        && data.sosId == sosId
+        && isValidId(data.sosId)
+        && isValidId(data.senderId)
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 100
+        && isValidId(data.deviceId)
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 500
+        && data.latitude is number && data.latitude >= -90 && data.latitude <= 90
+        && data.longitude is number && data.longitude >= -180 && data.longitude <= 180
+        && data.accuracyMeters is number && data.accuracyMeters >= 0 && data.accuracyMeters <= 100000
+        && (!('geohash' in data) || (data.geohash is string && data.geohash.size() <= 16))
+        && (!('nearbyRadiusKm' in data) || (data.nearbyRadiusKm is number && data.nearbyRadiusKm >= 0.5 && data.nearbyRadiusKm <= 500))
+        && data.status in ['PENDING', 'ACCEPTED', 'COMPLETED', 'CANCELLED']
+        && data.broadcastToResponders == true
+        && data.sourceChannel in ['ONLINE_FIRESTORE', 'OFFLINE_BLE_MESH', 'OFFLINE_BRIDGE_MESH']
+        && data.hopCount is int && data.hopCount >= 0 && data.hopCount <= 10
+        && data.maxHops is int && data.maxHops >= 1 && data.maxHops <= 10
+        && (!('hopCountRemaining' in data) || (data.hopCountRemaining is int && data.hopCountRemaining >= 0 && data.hopCountRemaining <= 10))
+        && data.createdAtClientMs is int && data.createdAtClientMs > 0
+        && data.expiresAtMs is int && data.expiresAtMs > data.createdAtClientMs
+        && data.lockVersion is int && data.lockVersion >= 0 && data.lockVersion <= 1000
+        && (!('syncedByUid' in data) || isValidId(data.syncedByUid))
+        && (!('emergencyType' in data) || data.emergencyType in ['Medical Emergency', 'Accident', 'Fire', 'Personal Safety', 'Other'])
+        && (!('peopleCount' in data) || (data.peopleCount is int && data.peopleCount >= 1 && data.peopleCount <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isValidSosStatusFields(data)
+        && isValidVoiceFields(data)
+        && isValidEscalationFields(data);
+    }
+
+    function isSosImmutableUnchanged() {
+      return incoming().sosId == existing().sosId
+        && incoming().senderId == existing().senderId
+        && incoming().senderName == existing().senderName
+        && incoming().deviceId == existing().deviceId
+        && incoming().message == existing().message
+        && incoming().latitude == existing().latitude
+        && incoming().longitude == existing().longitude
+        && incoming().accuracyMeters == existing().accuracyMeters
+        && incoming().broadcastToResponders == existing().broadcastToResponders
+        && incoming().sourceChannel == existing().sourceChannel
+        && incoming().maxHops == existing().maxHops
+        && incoming().createdAtClientMs == existing().createdAtClientMs
+        && incoming().expiresAtMs == existing().expiresAtMs
+        && incoming().createdAt == existing().createdAt;
+    }
+
+    function isAcceptSosAction() {
+      return existing().status == 'PENDING'
+        && incoming().status == 'ACCEPTED'
+        && incoming().responderId == request.auth.uid
+        && incoming().lockVersion == existing().lockVersion + 1
+        && incoming().acceptedAt == request.time
+        && incoming().updatedAt == request.time
+        && isSosImmutableUnchanged()
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'responderId', 'responderName', 'acceptedAtClientMs',
+          'acceptedAt', 'updatedAt', 'lockVersion', 'conflictResolutionNote'
+        ]);
+    }
+
+    function isCompleteSosAction() {
+      return existing().status == 'ACCEPTED'
+        && incoming().status == 'COMPLETED'
+        && (request.auth.uid == existing().responderId || request.auth.uid == existing().senderId)
+        && incoming().responderId == existing().responderId
+        && incoming().responderName == existing().responderName
+        && incoming().acceptedAt == existing().acceptedAt
+        && incoming().acceptedAtClientMs == existing().acceptedAtClientMs
+        && incoming().lockVersion == existing().lockVersion + 1
+        && incoming().completedAt == request.time
+        && incoming().updatedAt == request.time
+        && isSosImmutableUnchanged()
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'completedAtClientMs', 'completedAt', 'updatedAt', 'lockVersion'
+        ]);
+    }
+
+    function isCancelSosAction() {
+      return existing().status == 'PENDING'
+        && incoming().status == 'CANCELLED'
+        && request.auth.uid == existing().senderId
+        && incoming().lockVersion == existing().lockVersion + 1
+        && incoming().cancelledAt == request.time
+        && incoming().updatedAt == request.time
+        && isSosImmutableUnchanged()
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'cancelledAtClientMs', 'cancelledAt', 'updatedAt', 'lockVersion'
+        ]);
+    }
+
+    function isAttachVoiceUrlAction() {
+      return (existing().senderId == request.auth.uid || (('syncedByUid' in existing()) && existing().syncedByUid == request.auth.uid))
+        && ('voiceAudioId' in existing())
+        && incoming().status == existing().status
+        && incoming().lockVersion == existing().lockVersion
+        && incoming().updatedAt == request.time
+        && isSosImmutableUnchanged()
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'voiceStoragePath', 'voiceDownloadUrl', 'voiceUploadProvider', 'updatedAt'
+        ]);
+    }
+
+    function isValidRelayHop(data, sosId, hopId) {
+      return data.keys().hasAll([
+          'hopId', 'sosId', 'relayedByUid', 'relayedByDeviceId',
+          'transport', 'hopNumber', 'broadcastToResponders', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'hopId', 'sosId', 'relayedByUid', 'relayedByDeviceId',
+          'transport', 'hopNumber', 'broadcastToResponders', 'createdAt'
+        ])
+        && data.hopId == hopId
+        && isValidId(data.hopId)
+        && data.sosId == sosId
+        && isValidId(data.sosId)
+        && data.relayedByUid == request.auth.uid
+        && isValidId(data.relayedByUid)
+        && isValidId(data.relayedByDeviceId)
+        && data.transport in ['BLE_GATT', 'WIFI_DIRECT', 'NEARBY_CONNECTIONS', 'BROADCAST_MESH', 'FIRESTORE_SYNC']
+        && data.hopNumber is int && data.hopNumber >= 0 && data.hopNumber <= 10
+        && data.broadcastToResponders == true
+        && data.createdAt == request.time;
+    }
+
+    function isValidResponderOutcome(data, sosId, responseId) {
+      return data.keys().hasAll([
+          'responseId', 'sosId', 'responderId', 'deviceId', 'outcome', 'createdAtClientMs', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'responseId', 'sosId', 'responderId', 'deviceId', 'outcome', 'tierRadiusKm', 'createdAtClientMs', 'createdAt'
+        ])
+        && data.responseId == responseId
+        && isValidId(data.responseId)
+        && data.sosId == sosId
+        && isValidId(data.sosId)
+        && data.responderId == request.auth.uid
+        && isValidId(data.responderId)
+        && isValidId(data.deviceId)
+        && data.outcome in ['REJECTED', 'TIMED_OUT']
+        && (!('tierRadiusKm' in data) || (data.tierRadiusKm is number && data.tierRadiusKm >= 0.5 && data.tierRadiusKm <= 500))
+        && data.createdAtClientMs is int && data.createdAtClientMs > 0
+        && data.createdAt == request.time;
+    }
+
+    function isValidSosRecipient(data, recipientDocId) {
+      return data.keys().hasAll([
+          'recipientDocId', 'sosId', 'senderUid', 'recipientUid', 'recipientDeviceId',
+          'channel', 'deliveryStatus', 'createdAtMs', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'recipientDocId', 'sosId', 'senderUid', 'recipientUid', 'recipientDeviceId',
+          'channel', 'deliveryStatus', 'approximateDistanceKm', 'failureReason', 'createdAtMs', 'updatedAt'
+        ])
+        && data.recipientDocId == recipientDocId
+        && isValidId(data.recipientDocId)
+        && isValidId(data.sosId)
+        && isValidId(data.senderUid)
+        && isValidId(data.recipientUid)
+        && isValidId(data.recipientDeviceId)
+        && data.channel in ['FCM', 'WEBSOCKET', 'NEARBY_CONNECTIONS', 'BLE_GATT', 'WIFI_DIRECT', 'FIRESTORE']
+        && data.deliveryStatus in ['PENDING', 'SENT', 'CONFIRMED_RECEIVED', 'ACCEPTED', 'REJECTED', 'TIMED_OUT', 'FAILED']
+        && (!('approximateDistanceKm' in data) || (data.approximateDistanceKm is number && data.approximateDistanceKm >= 0 && data.approximateDistanceKm <= 20000))
+        && (!('failureReason' in data) || (data.failureReason is string && data.failureReason.size() <= 300))
+        && data.createdAtMs is int && data.createdAtMs > 0
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMessageReceipt(data, receiptId) {
+      return data.keys().hasAll([
+          'receiptId', 'sosId', 'packetId', 'senderDeviceId', 'senderUid',
+          'receiverUid', 'receiverDeviceId', 'transport', 'includesVoice', 'status', 'createdAtMs', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'receiptId', 'sosId', 'packetId', 'senderDeviceId', 'senderUid',
+          'receiverUid', 'receiverDeviceId', 'transport', 'includesVoice', 'status',
+          'failureReason', 'createdAtMs', 'confirmedAtMs', 'updatedAt'
+        ])
+        && data.receiptId == receiptId
+        && isValidId(data.receiptId)
+        && isValidId(data.sosId)
+        && isValidId(data.packetId)
+        && isValidId(data.senderDeviceId)
+        && isValidId(data.senderUid)
+        && isValidId(data.receiverUid)
+        && isValidId(data.receiverDeviceId)
+        && data.transport in ['BLE_GATT', 'WIFI_DIRECT', 'NEARBY_CONNECTIONS', 'BROADCAST_MESH', 'FIRESTORE_SYNC', 'FCM', 'WEBSOCKET']
+        && data.includesVoice is bool
+        && data.status in ['AWAITING_ACK', 'CONFIRMED_RECEIVED', 'FAILED']
+        && (!('failureReason' in data) || (data.failureReason is string && data.failureReason.size() <= 300))
+        && data.createdAtMs is int && data.createdAtMs > 0
+        && (!('confirmedAtMs' in data) || (data.confirmedAtMs is int && data.confirmedAtMs > 0))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDeviceConnection(data, connectionId) {
+      return data.keys().hasAll([
+          'connectionId', 'ownerUid', 'localDeviceId', 'remoteDeviceId', 'remoteName',
+          'transport', 'state', 'lastSeenMs', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'connectionId', 'ownerUid', 'localDeviceId', 'remoteDeviceId', 'remoteName',
+          'transport', 'state', 'lastSeenMs', 'updatedAt'
+        ])
+        && data.connectionId == connectionId
+        && isValidId(data.connectionId)
+        && data.ownerUid == request.auth.uid
+        && isValidId(data.ownerUid)
+        && isValidId(data.localDeviceId)
+        && isValidId(data.remoteDeviceId)
+        && data.remoteName is string && data.remoteName.size() >= 1 && data.remoteName.size() <= 100
+        && data.transport in ['NEARBY_CONNECTIONS', 'BLE_GATT', 'WIFI_DIRECT', 'WEBSOCKET_ONLINE']
+        && data.state in ['DISCOVERED', 'CONNECTING', 'CONNECTED', 'DISCONNECTED']
+        && data.lastSeenMs is int && data.lastSeenMs > 0
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // Private user/device profiles (PII isolated to owner or admin)
+    match /users/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && (request.auth.uid == userId || isAdmin())
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && (
+          (('createdAt' in existing()) && existing().createdAt is timestamp && incoming().createdAt == existing().createdAt) ||
+          (!('createdAt' in existing()) && incoming().createdAt == request.time)
+        )
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).addedKeys().hasOnly([
+          'displayName', 'email', 'deviceId', 'alertRadiusKm',
+          'notificationsEnabled', 'lastKnownLat', 'lastKnownLng',
+          'locationAccuracyM', 'geohash', 'lastActiveAtMs', 'fcmToken', 'createdAt', 'updatedAt'
+        ])
+        && incoming().diff(existing()).changedKeys().hasOnly([
+          'displayName', 'email', 'deviceId', 'alertRadiusKm',
+          'notificationsEnabled', 'lastKnownLat', 'lastKnownLng',
+          'locationAccuracyM', 'geohash', 'lastActiveAtMs', 'fcmToken', 'updatedAt'
+        ]);
+      allow delete: if isAdmin();
+    }
+
+    // Consenting responder device registry (no email or FCM token PII stored here)
+    match /devices/{deviceId} {
+      allow get: if isVerifiedUser() && isValidId(deviceId) && (
+        resource == null ||
+        existing().ownerUid == request.auth.uid ||
+        existing().consentNotifications == true ||
+        isAdmin()
+      );
+      allow list: if isVerifiedUser() && (
+        existing().ownerUid == request.auth.uid ||
+        existing().consentNotifications == true ||
+        isAdmin()
+      );
+      allow create: if isVerifiedUser()
+        && isValidId(deviceId)
+        && isValidDeviceRegistry(incoming(), deviceId)
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(deviceId)
+        && (existing().ownerUid == request.auth.uid || isAdmin())
+        && isValidDeviceRegistry(incoming(), deviceId)
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid);
+    }
+
+    // SOS emergency alerts (verified responders only, atomic lock on accept, terminal lock on complete/cancel)
+    match /sos_alerts/{sosId} {
+      allow get: if isVerifiedUser() && isValidId(sosId) && (
+        resource == null ||
+        existing().senderId == request.auth.uid ||
+        existing().responderId == request.auth.uid ||
+        existing().broadcastToResponders == true
+      );
+      allow list: if isVerifiedUser() && (
+        existing().senderId == request.auth.uid ||
+        existing().responderId == request.auth.uid ||
+        existing().broadcastToResponders == true
+      );
+      allow create: if isVerifiedUser()
+        && isValidId(sosId)
+        && isValidSosAlert(incoming(), sosId)
+        && (
+          incoming().senderId == request.auth.uid ||
+          (incoming().sourceChannel != 'ONLINE_FIRESTORE' && ('syncedByUid' in incoming()) && incoming().syncedByUid == request.auth.uid)
+        )
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (incoming().status == 'PENDING' && incoming().lockVersion == 0) ||
+          (incoming().status == 'ACCEPTED' && incoming().lockVersion == 1 && incoming().acceptedAt == request.time)
+        );
+      allow update: if isVerifiedUser()
+        && isValidId(sosId)
+        && isValidSosAlert(incoming(), sosId)
+        && (
+          isAdmin() ||
+          (existing().status != 'COMPLETED' && existing().status != 'CANCELLED' && (isAcceptSosAction() || isCompleteSosAction() || isCancelSosAction() || isAttachVoiceUrlAction()))
+        );
+      allow delete: if isAdmin();
+
+      // Master Gate subcollection for mesh relay and offline sync hops
+      match /relay_hops/{hopId} {
+        allow get: if isVerifiedUser() && isValidId(sosId) && isValidId(hopId) && (
+          resource == null ||
+          get(/databases/$(database)/documents/sos_alerts/$(sosId)).data.broadcastToResponders == true
+        );
+        allow list: if isVerifiedUser() && existing().broadcastToResponders == true;
+        allow create: if isVerifiedUser()
+          && isValidId(sosId)
+          && isValidId(hopId)
+          && isValidRelayHop(incoming(), sosId, hopId)
+          && exists(/databases/$(database)/documents/sos_alerts/$(sosId));
+        allow update, delete: if false;
+      }
+
+      // Master Gate subcollection for responder rejection/timeout outcomes
+      match /responses/{responseId} {
+        allow get: if isVerifiedUser() && isValidId(sosId) && isValidId(responseId) && (
+          resource == null ||
+          existing().responderId == request.auth.uid ||
+          get(/databases/$(database)/documents/sos_alerts/$(sosId)).data.senderId == request.auth.uid ||
+          isAdmin()
+        );
+        allow list: if isVerifiedUser() && (
+          existing().responderId == request.auth.uid || isAdmin()
+        );
+        allow create: if isVerifiedUser()
+          && isValidId(sosId)
+          && isValidId(responseId)
+          && isValidResponderOutcome(incoming(), sosId, responseId)
+          && exists(/databases/$(database)/documents/sos_alerts/$(sosId));
+        allow update, delete: if false;
+      }
+    }
+
+    // Mirrored SOS cases collection (enforces identical immutable GPS, atomic claim & terminal lock guarantees)
+    match /sosCases/{sosId} {
+      allow get: if isVerifiedUser() && isValidId(sosId) && (
+        resource == null ||
+        existing().senderId == request.auth.uid ||
+        existing().responderId == request.auth.uid ||
+        existing().broadcastToResponders == true
+      );
+      allow list: if isVerifiedUser() && (
+        existing().senderId == request.auth.uid ||
+        existing().responderId == request.auth.uid ||
+        existing().broadcastToResponders == true
+      );
+      allow create: if isVerifiedUser()
+        && isValidId(sosId)
+        && isValidSosAlert(incoming(), sosId)
+        && (
+          incoming().senderId == request.auth.uid ||
+          (incoming().sourceChannel != 'ONLINE_FIRESTORE' && ('syncedByUid' in incoming()) && incoming().syncedByUid == request.auth.uid)
+        )
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (incoming().status == 'PENDING' && incoming().lockVersion == 0) ||
+          (incoming().status == 'ACCEPTED' && incoming().lockVersion == 1 && incoming().acceptedAt == request.time)
+        );
+      allow update: if isVerifiedUser()
+        && isValidId(sosId)
+        && isValidSosAlert(incoming(), sosId)
+        && (
+          isAdmin() ||
+          (existing().status != 'COMPLETED' && existing().status != 'CANCELLED' && (isAcceptSosAction() || isCompleteSosAction() || isCancelSosAction() || isAttachVoiceUrlAction()))
+        );
+      allow delete: if isAdmin();
+    }
+
+    // Per-recipient delivery tracking
+    match /sosRecipients/{recipientDocId} {
+      allow get: if isVerifiedUser() && isValidId(recipientDocId) && (
+        resource == null ||
+        existing().senderUid == request.auth.uid ||
+        existing().recipientUid == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isVerifiedUser() && (
+        existing().senderUid == request.auth.uid ||
+        existing().recipientUid == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isVerifiedUser()
+        && isValidId(recipientDocId)
+        && isValidSosRecipient(incoming(), recipientDocId)
+        && (incoming().senderUid == request.auth.uid || incoming().recipientUid == request.auth.uid)
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(recipientDocId)
+        && (existing().senderUid == request.auth.uid || existing().recipientUid == request.auth.uid || isAdmin())
+        && isValidSosRecipient(incoming(), recipientDocId)
+        && incoming().sosId == existing().sosId
+        && incoming().senderUid == existing().senderUid
+        && incoming().recipientUid == existing().recipientUid
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+
+    // Confirmed receiver acknowledgments for text and voice SOS transfers
+    match /messageReceipts/{receiptId} {
+      allow get: if isVerifiedUser() && isValidId(receiptId) && (
+        resource == null ||
+        existing().senderUid == request.auth.uid ||
+        existing().receiverUid == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isVerifiedUser() && (
+        existing().senderUid == request.auth.uid ||
+        existing().receiverUid == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isVerifiedUser()
+        && isValidId(receiptId)
+        && isValidMessageReceipt(incoming(), receiptId)
+        && (incoming().senderUid == request.auth.uid || incoming().receiverUid == request.auth.uid)
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(receiptId)
+        && (existing().senderUid == request.auth.uid || existing().receiverUid == request.auth.uid || isAdmin())
+        && isValidMessageReceipt(incoming(), receiptId)
+        && incoming().receiptId == existing().receiptId
+        && incoming().sosId == existing().sosId
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+
+    // Owner-isolated nearby peer connection link telemetry
+    match /deviceConnections/{connectionId} {
+      allow get: if isVerifiedUser() && isValidId(connectionId) && (
+        resource == null ||
+        existing().ownerUid == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isVerifiedUser() && (
+        existing().ownerUid == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isVerifiedUser()
+        && isValidId(connectionId)
+        && isValidDeviceConnection(incoming(), connectionId)
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(connectionId)
+        && (existing().ownerUid == request.auth.uid || isAdmin())
+        && isValidDeviceConnection(incoming(), connectionId)
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid);
+    }
+  }
+}
